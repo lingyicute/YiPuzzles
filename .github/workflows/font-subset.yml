@@ -1,0 +1,93 @@
+name: Nebulove font subset
+
+# Keeps the Nebulove subset embedded in website/index.html and h5-demo/index.html
+# in sync with the text those pages actually render (see scripts/subset_font.py).
+#
+#  * pull_request            -> verify only; fails if a page needs a fresh subset
+#  * push to the default     -> regenerate and commit the refreshed pages back
+#    branch / manual run /
+#    repository_dispatch
+
+on:
+  push:
+    paths:
+      - 'website/**'
+      - 'h5-demo/**'
+      - 'scripts/subset_font.py'
+      - '.github/workflows/font-subset.yml'
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'h5-demo/**'
+      - 'scripts/subset_font.py'
+      - '.github/workflows/font-subset.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: font-subset-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify embedded subset
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install fonttools
+        run: python -m pip install --disable-pip-version-check fonttools brotli
+
+      - name: Check that the subsets are up to date
+        run: python scripts/subset_font.py --verify
+
+  refresh:
+    name: Regenerate and commit subset
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Always work on the default branch for dispatch events,
+          # and on the pushed ref for push events.
+          ref: ${{ github.event_name == 'push' && github.ref || github.event.repository.default_branch }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install fonttools
+        run: python -m pip install --disable-pip-version-check fonttools brotli
+
+      - name: Regenerate the embedded subsets
+        run: python scripts/subset_font.py
+
+      - name: Verify the result
+        run: python scripts/subset_font.py --verify
+
+      - name: Commit refreshed pages
+        run: |
+          if git diff --quiet -- website/index.html h5-demo/index.html; then
+            echo 'Subsets already up to date.'
+            exit 0
+          fi
+          git config user.name 'lingyicute'
+          git config user.email 'xlyxinglinyi@gmail.com'
+          git add website/index.html h5-demo/index.html
+          git commit -m 'chore(web): refresh embedded Nebulove subset'
+          # Another push may have landed while this job ran.
+          git pull --rebase --autostash
+          git push
