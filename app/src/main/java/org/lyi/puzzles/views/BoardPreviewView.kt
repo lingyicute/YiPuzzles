@@ -93,10 +93,11 @@ class BoardPreviewView @JvmOverloads constructor(
         val cell = (size - gap * (n + 1)) / n
         val radius = cell * 0.18f
 
+        val palette = TileColors.palette(context)
         for (row in 0 until n) {
             for (col in 0 until n) {
                 val number = sampleNumber(row, col, n)
-                val tile = TileColors.forNumber(context, number)
+                val tile = palette.getValue(number)
                 val x = left + gap + col * (cell + gap)
                 val y = top + gap + row * (cell + gap)
                 rect.set(x, y, x + cell, y + cell)

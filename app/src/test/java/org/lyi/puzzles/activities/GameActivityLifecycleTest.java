@@ -48,6 +48,28 @@ public class GameActivityLifecycleTest {
         }
     }
 
+    @Test public void undoGridsStaySeparateAcrossRepeatedMoves() {
+        GameState state = new GameState(4);
+        state.numbers[0] = state.numbers[1] = 2;
+        GameStorage.writeState(files, 4, state);
+        try (ActivityController<GameActivity> controller = open(4, false)) {
+            GameActivity activity = controller.get();
+            for (int i = 0; i < 3; i++) {
+                Element[][] spare = activity.last_elements;
+                press(activity, KeyEvent.KEYCODE_DPAD_UP);
+                assertSame(spare, activity.last_elements);
+                press(activity, KeyEvent.KEYCODE_DPAD_LEFT);
+                assertSame(spare, activity.last_elements);
+                assertEquals("4", activity.textFieldPoints.getText().toString());
+                activity.undoButton.performClick();
+                assertNotSame(activity.elements, activity.last_elements);
+                assertArrayEquals(state.numbers, numbers(activity));
+                assertEquals("0", activity.textFieldPoints.getText().toString());
+                for (Element[] row : activity.elements) for (Element tile : row) assertEquals(tile.number, tile.dNumber);
+            }
+        }
+    }
+
     @Test public void windowFocusDoesNotRebuildTilesOrLoseMoves() {
         GameState state = new GameState(4);
         state.numbers[0] = state.numbers[1] = 2;
@@ -64,6 +86,26 @@ public class GameActivityLifecycleTest {
             assertEquals("4", activity.textFieldPoints.getText().toString());
             controller.pause();
             assertEquals(1, GameStorage.readStatistics(files, 4).getMoves());
+        }
+    }
+
+    @Test public void recreationBeforeFirstLayoutDoesNotResumeAnOlderRound() {
+        GameState old = new GameState(4);
+        old.numbers[0] = 128;
+        old.points = 512;
+        GameStorage.writeState(files, 4, old);
+        Intent intent = new Intent(context, GameActivity.class).putExtra("new", true);
+        android.os.Bundle saved = new android.os.Bundle();
+        try (ActivityController<GameActivity> first = Robolectric.buildActivity(GameActivity.class, intent)) {
+            first.create().start().resume();
+            assertNull(first.get().elements);
+            first.pause().saveInstanceState(saved);
+        }
+        try (ActivityController<GameActivity> next = Robolectric.buildActivity(GameActivity.class, intent)) {
+            next.create(saved).start().restoreInstanceState(saved).resume().visible();
+            layout(next.get());
+            assertEquals("0", next.get().textFieldPoints.getText().toString());
+            for (int value : numbers(next.get())) assertTrue(value == 0 || value == 2 || value == 4);
         }
     }
 

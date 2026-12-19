@@ -89,6 +89,7 @@ public class GameActivity extends BaseActivityWithoutNavBar {
     private static final float SCALINGFACTOR = 1.1f;
 
     private boolean moved;
+    private static final String PENDING_NEW_GAME = "pendingNewGame";
     private boolean newGame;
     private boolean won2048;
     private boolean winPending;
@@ -111,8 +112,10 @@ public class GameActivity extends BaseActivityWithoutNavBar {
         n = requestedBoardSize();
         gameStatistics = GameStorage.readStatistics(getFilesDir(), n);
         record = gameStatistics.getRecord();
-        // A recreated activity resumes its round even if the original launch started a new one.
-        initializeState(savedInstanceState == null && getIntent().getBooleanExtra("new", true));
+        // Until the first layout, the file may still belong to the previous round.
+        initializeState(savedInstanceState == null
+                ? getIntent().getBooleanExtra("new", true)
+                : savedInstanceState.getBoolean(PENDING_NEW_GAME));
 
         SharedPreferences sharedPref = PreferenceManager.getDefaultSharedPreferences(this);
         animationActivated = sharedPref.getBoolean("pref_animationActivated", true);
@@ -152,7 +155,9 @@ public class GameActivity extends BaseActivityWithoutNavBar {
                     tile.animate().setListener(null).cancel();
                 }
             }
+            Element[][] outgoing = elements;
             elements = last_elements;
+            last_elements = outgoing;
             points = last_points;
             number_field.removeAllViews();
             textFieldPoints.setText("" + points);
@@ -364,13 +369,15 @@ public class GameActivity extends BaseActivityWithoutNavBar {
         return r;
     }
 
+    private static final class MoveCursor {
+        int number, posX, posY;
+    }
+
     private boolean handleSwipeTop() {
         if (winPending || gameOver || roundDialog != null) return false;
         settleAnimations();
-        Element[][] temp = deepCopy(elements);
-        int temp_points = points;
         moved = false;
-        Element s = new Element(this);
+        MoveCursor s = new MoveCursor();
 
         for (int i = 0; i < elements.length; i++) {
             s.number = elements[0][i].number;
@@ -428,16 +435,14 @@ public class GameActivity extends BaseActivityWithoutNavBar {
             }
 
         }
-        return finishMove(temp, temp_points, gameStatistics::moveT);
+        return finishMove(gameStatistics::moveT);
     }
 
     private boolean handleSwipeRight() {
         if (winPending || gameOver || roundDialog != null) return false;
         settleAnimations();
-        Element[][] temp = deepCopy(elements);
-        int temp_points = points;
         moved = false;
-        Element s = new Element(this);
+        MoveCursor s = new MoveCursor();
         for (int i = 0; i < elements.length; i++) {
             s.number = elements[i][elements[i].length - 1].number;
             s.posX = i;
@@ -497,16 +502,14 @@ public class GameActivity extends BaseActivityWithoutNavBar {
             }
 
         }
-        return finishMove(temp, temp_points, gameStatistics::moveR);
+        return finishMove(gameStatistics::moveR);
     }
 
     private boolean handleSwipeLeft() {
         if (winPending || gameOver || roundDialog != null) return false;
         settleAnimations();
-        Element[][] temp = deepCopy(elements);
-        int temp_points = points;
         moved = false;
-        Element s = new Element(this);
+        MoveCursor s = new MoveCursor();
         for (int i = 0; i < elements.length; i++) {
             s.number = elements[i][0].number;
             s.posX = i;
@@ -565,16 +568,14 @@ public class GameActivity extends BaseActivityWithoutNavBar {
             }
 
         }
-        return finishMove(temp, temp_points, gameStatistics::moveL);
+        return finishMove(gameStatistics::moveL);
     }
 
     private boolean handleSwipeBottom() {
         if (winPending || gameOver || roundDialog != null) return false;
         settleAnimations();
-        Element[][] temp = deepCopy(elements);
-        int temp_points = points;
         moved = false;
-        Element s = new Element(this);
+        MoveCursor s = new MoveCursor();
         for (int i = 0; i < elements.length; i++) {
             s.number = elements[elements[i].length - 1][i].number;
             s.posX = elements[i].length - 1;
@@ -633,15 +634,20 @@ public class GameActivity extends BaseActivityWithoutNavBar {
             }
 
         }
-        return finishMove(temp, temp_points, gameStatistics::moveD);
+        return finishMove(gameStatistics::moveD);
     }
 
-    private boolean finishMove(Element[][] previous, int previousPoints, Runnable countDirection) {
+    private boolean finishMove(Runnable countDirection) {
         if (!moved) return false;
         gameStatistics.addMoves(1);
         countDirection.run();
-        last_points = previousPoints;
-        last_elements = previous;
+        // gameState still holds the last committed board, independent of the moving views.
+        last_points = gameState.points;
+        for (int row = 0; row < n; row++) {
+            for (int col = 0; col < n; col++) {
+                last_elements[row][col].setNumber(gameState.getNumber(row, col));
+            }
+        }
         undo = true;
         undoButton.setVisibility(View.VISIBLE);
         setDPositions(animationActivated);
@@ -945,6 +951,7 @@ public class GameActivity extends BaseActivityWithoutNavBar {
     @Override
     protected void onSaveInstanceState(Bundle savedInstanceState) {
         super.onSaveInstanceState(savedInstanceState);
+        savedInstanceState.putBoolean(PENDING_NEW_GAME, newGame);
         saveStateToFile(gameState);
     }
 
