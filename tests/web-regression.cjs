@@ -403,3 +403,15 @@ test('equal-score slides remain undoable even at the score limit', async t => {
   }
   assert.equal(await page.locator('#undoBtn').isDisabled(), true);
 });
+
+test('a move before storage notification cannot overwrite a higher record', async t => {
+  const { page } = await open(t, '/h5-demo/', {
+    records: { 'yp.state.4': { g: board([2, 2]), score: 8 } }
+  });
+  // Reproduce the interval between a shared storage write and event delivery.
+  await page.evaluate(() => localStorage.setItem('yp.best.4', '132'));
+  await page.locator('#board').press('ArrowLeft');
+  assert.equal(await page.evaluate(() => localStorage.getItem('yp.best.4')), '132');
+  assert.equal(await page.locator('#best').getAttribute('aria-label'), '132');
+  assert.equal((await archive(page)).bestAtRoundStart, 132);
+});

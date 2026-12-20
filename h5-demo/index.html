@@ -645,7 +645,14 @@
   }
   let hudAnimate = true;
   function updateHud() {
-    if (score > best) { best = score; store.set('yp.best.' + N, best); }
+    if (score > best) {
+      // 其他标签页可能已经写入新纪录，但 storage 事件还没送达。
+      const key = 'yp.best.' + N;
+      const stored = readScore(store.get(key, 0)) ?? 0;
+      if (stored > best) bestAtRoundStart = Math.max(bestAtRoundStart, stored);
+      best = Math.max(score, stored);
+      if (score > stored) store.set(key, score);
+    }
     const animate = hudAnimate && !reduceMotion.matches;
     setRoll(scoreEl, score, animate);
     setRoll(bestEl, best, animate);
