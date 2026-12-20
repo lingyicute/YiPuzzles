@@ -423,3 +423,22 @@ test('a restored terminal round below the current best is not a record', async t
   await page.locator('#overlay.show').waitFor();
   assert.doesNotMatch(await page.locator('#overlay p').textContent(), /新纪录/);
 });
+
+test('rapid merges settle once and undo discards the pending animation', async t => {
+  const { page } = await open(t, '/h5-demo/', {
+    options: { reducedMotion: 'no-preference' },
+    records: { 'yp.state.4': { g: board([2, 2, 2, 2]), score: 0 } },
+    setup: () => { Math.random = () => 0; }
+  });
+  const play = keys => page.locator('#board').evaluate((el, keys) => {
+    for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  }, keys);
+  const tiles = () => page.locator('#tiles .inner').evaluateAll(nodes => nodes.map(n => Number(n.textContent)).sort());
+  await play(['ArrowLeft', 'ArrowLeft', 'z']);
+  assert.deepEqual((await archive(page)).g, board([4, 4, 2]));
+  assert.deepEqual(await tiles(), [2, 4, 4]);
+  await play(['ArrowLeft']);
+  await page.waitForFunction(() => document.querySelectorAll('#tiles .inner').length === 3);
+  assert.deepEqual(await tiles(), [2, 2, 8]);
+  assert.equal((await archive(page)).score, 16);
+});

@@ -150,9 +150,7 @@
   .tile .inner.d4 { font-size:calc(100cqw / var(--n) * .27); }
   .tile .inner.d5 { font-size:calc(110cqw / var(--n) / var(--digits)); }
   .tile .inner.new { animation:appear .2s ease .1s backwards; }
-  .tile .inner.pop { animation:pop .2s ease; }
   @keyframes appear { from{ transform:scale(.2); opacity:0 } to{ transform:scale(1); opacity:1 } }
-  @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.2)} 100%{transform:scale(1)} }
 
   #overlay { position:absolute; inset:0; z-index:5; border-radius:inherit; display:grid; place-items:center; text-align:center; padding:20px;
     background:color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px);
@@ -571,7 +569,14 @@
     inner.style.setProperty('--digits', len);
     inner.className = 'inner' + (len >= 3 ? ' d' + Math.min(len, 5) : '') + (inner.classList.contains('new') ? ' new' : '');
     if (k >= 11) inner.style.boxShadow = `0 0 24px 4px color-mix(in srgb, var(--tb${k}) 55%, transparent)`; else inner.style.boxShadow = '';
-    if (pop) { inner.classList.remove('new'); void inner.offsetWidth; inner.classList.add('pop'); }
+    if (pop) {
+      inner.classList.remove('new');
+      if (!reduceMotion.matches) inner.animate([
+        { transform: 'scale(1)', easing: 'ease' },
+        { transform: 'scale(1.2)', easing: 'ease' },
+        { transform: 'scale(1)' }
+      ], 200);
+    }
   }
   function place(t) { t.el.style.setProperty('--x', t.x); t.el.style.setProperty('--y', t.y); }
   function makeTile(val, x, y, isNew) {
