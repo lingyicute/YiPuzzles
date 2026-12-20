@@ -735,7 +735,7 @@
       overlayEl.innerHTML = `<div class="card"><h3>🎉 你赢了！</h3><p>成功拼出 2048，当前得分 ${score}</p><div class="row"><button class="btn filled" data-act="continue" type="button">继续挑战</button><button class="btn tonal" data-act="new" type="button">新游戏</button></div></div>`;
     } else {
       /* 只有真的超过"本局开始时的最高分"才算新纪录（持平不算） */
-      const record = score > bestAtRoundStart && score > 0;
+      const record = score > bestAtRoundStart && score === best;
       overlayEl.innerHTML = `<div class="card"><h3>游戏结束</h3><p>最终得分 ${score}${record ? ' · 新纪录！' : ''}</p><div class="row"><button class="btn filled" data-act="new" type="button">再来一局</button>${undoStack.length ? '<button class="btn tonal" data-act="undo" type="button">撤销一步</button>' : ''}</div></div>`;
     }
     cancelAnimationFrame(overlayFrame);

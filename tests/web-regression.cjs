@@ -415,3 +415,11 @@ test('a move before storage notification cannot overwrite a higher record', asyn
   assert.equal(await page.locator('#best').getAttribute('aria-label'), '132');
   assert.equal((await archive(page)).bestAtRoundStart, 132);
 });
+
+test('a restored terminal round below the current best is not a record', async t => {
+  const { page } = await open(t, '/h5-demo/', { records: {
+    'yp.best.4': 132, 'yp.state.4': { g: terminal(), score: 120, bestAtRoundStart: 100 }
+  } });
+  await page.locator('#overlay.show').waitFor();
+  assert.doesNotMatch(await page.locator('#overlay p').textContent(), /新纪录/);
+});
