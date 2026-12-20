@@ -532,7 +532,8 @@
   let bestAtRoundStart = 0;   // 本局开始时的最高分，恢复对局时不改写
   let overlayTimer = 0;       // 结算弹层的延时句柄，必须在撤销/重开/换尺寸时取消
   let overlayFrame = 0;       // 防止已取消的弹层在下一帧重新显示
-  let pendingMerge = [];      // 已合并、但仍需等动画结束再移除的旧方块
+  let mergeTimer = 0;
+  const pendingMerge = [];      // 已合并、但仍需等动画结束再移除的旧方块
   let sx = 0, sy = 0, activePointer = null;
 
   const inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
@@ -588,7 +589,7 @@
     return t;
   }
   function loadMatrix(m) {
-    pendingMerge = [];
+    discardPending();
     tilesEl.innerHTML = '';
     grid = m.map((r, y) => r.map((v, x) => v ? makeTile(v, x, y, false) : null));
   }
@@ -668,15 +669,17 @@
     store.set('yp.state.' + N, { ...snapshot(), over, winPending, bestAtRoundStart, undo: undoStack });
   }
 
-  /* 合并动画结束后再移除旧方块：登记到 pendingMerge，可被提前结算 */
-  function finishMerge(fn) {
-    if (pendingMerge.indexOf(fn) < 0) return;
-    pendingMerge.splice(pendingMerge.indexOf(fn), 1);
-    fn();
+  function discardPending() {
+    clearTimeout(mergeTimer);
+    mergeTimer = 0;
+    pendingMerge.length = 0;
   }
   function flushPending() {
-    const list = pendingMerge; pendingMerge = [];
-    list.forEach(fn => fn());
+    for (const { source, target } of pendingMerge) {
+      source.el.remove();
+      renderTile(target, true);
+    }
+    discardPending();
   }
 
   function move(d) {
@@ -702,18 +705,17 @@
         o.val *= 2; o.merged = true; gain += o.val;
         t.x = nx; t.y = ny; place(t); moved = true;
         if (o.val === 2048 && !won) reached = true;
-        const done = () => { t.el.remove(); renderTile(o, true); };
-        if (reduceMotion.matches) done();
-        else {
-          pendingMerge.push(done);
-          setTimeout(() => finishMerge(done), 115);
-        }
+        pendingMerge.push({ source: t, target: o });
       } else {
         grid[cy][cx] = t;
         if (cx !== x || cy !== y) { moved = true; t.x = cx; t.y = cy; place(t); }
       }
     }
     if (!moved) return false;
+    if (pendingMerge.length) {
+      if (reduceMotion.matches) flushPending();
+      else mergeTimer = setTimeout(flushPending, 115);
+    }
     undoStack.push(snap); if (undoStack.length > UNDO_LIMIT) undoStack.shift();
     score = Math.min(score + gain, Number.MAX_SAFE_INTEGER);
     spawn();
@@ -773,7 +775,7 @@
 
   function newGame(resetBest) {
     hideOverlay();
-    pendingMerge = [];
+    discardPending();
     grid = emptyGrid(); tilesEl.innerHTML = '';
     score = 0; won = false; winPending = false; over = false; undoStack = [];
     if (resetBest) best = 0;
