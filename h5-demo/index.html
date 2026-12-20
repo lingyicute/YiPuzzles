@@ -529,6 +529,7 @@
   const MAX_TILE = 2 ** 52; // 最大的安全整数形式的 2 的幂
   const VEC = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up right down left
   let N = 4, grid = [], score = 0, best = 0, won = false, winPending = false, over = false, undoStack = [], nextId = 1, overlayType = null;
+  let committedGrid;          // 只读数字棋盘，供撤销、结算、读屏和存档共用
   let bestAtRoundStart = 0;   // 本局开始时的最高分，恢复对局时不改写
   let overlayTimer = 0;       // 结算弹层的延时句柄，必须在撤销/重开/换尺寸时取消
   let overlayFrame = 0;       // 防止已取消的弹层在下一帧重新显示
@@ -589,12 +590,15 @@
     return t;
   }
   function loadMatrix(m) {
+    committedGrid = m;
     discardPending();
     tilesEl.innerHTML = '';
     grid = m.map((r, y) => r.map((v, x) => v ? makeTile(v, x, y, false) : null));
   }
-  const matrix = () => grid.map(row => row.map(t => t ? t.val : 0));
-  const snapshot = () => ({ g: matrix(), score, won });
+  function commitGrid() {
+    committedGrid = grid.map(row => row.map(t => t ? t.val : 0));
+  }
+  const snapshot = () => ({ g: committedGrid, score, won });
   function emptyGrid() { return Array.from({ length: N }, () => Array(N).fill(null)); }
 
   function spawn() {
@@ -604,7 +608,7 @@
     const [x, y] = empties[Math.floor(Math.random() * empties.length)];
     grid[y][x] = makeTile(Math.random() < 0.9 ? 2 : 4, x, y, true);
   }
-  function canMove(g = matrix()) {
+  function canMove(g) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const value = g[y][x];
       if (!value) return true;
@@ -663,7 +667,7 @@
     setRoll(scoreEl, score, animate);
     setRoll(bestEl, best, animate);
     undoBtn.disabled = undoStack.length === 0;
-    $('#boardState').textContent = matrix().map((row, i) => `第 ${i + 1} 行：${row.map(v => v || '空').join('、')}`).join('；');
+    $('#boardState').textContent = committedGrid.map((row, i) => `第 ${i + 1} 行：${row.map(v => v || '空').join('、')}`).join('；');
   }
   function saveState() {
     store.set('yp.state.' + N, { ...snapshot(), over, winPending, bestAtRoundStart, undo: undoStack });
@@ -691,7 +695,6 @@
     const xs = [...Array(N).keys()], ys = [...Array(N).keys()];
     if (dx === 1) xs.reverse();
     if (dy === 1) ys.reverse();
-    const snap = snapshot();
     let moved = false, gain = 0, reached = false;
     grid.forEach(r => r.forEach(t => t && (t.merged = false)));
     for (const y of ys) for (const x of xs) {
@@ -716,11 +719,12 @@
       if (reduceMotion.matches) flushPending();
       else mergeTimer = setTimeout(flushPending, 115);
     }
-    undoStack.push(snap); if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    undoStack.push(snapshot()); if (undoStack.length > UNDO_LIMIT) undoStack.shift();
     score = Math.min(score + gain, Number.MAX_SAFE_INTEGER);
     spawn();
+    commitGrid();
     updateHud();
-    over = !canMove();
+    over = !canMove(committedGrid);
     if (reached) { won = winPending = true; scheduleOverlay('win', 320); }
     else if (over) scheduleOverlay('over', 420);
     saveState();
@@ -781,6 +785,7 @@
     if (resetBest) best = 0;
     bestAtRoundStart = best;
     spawn(); spawn();
+    commitGrid();
     updateHud(); saveState();
   }
 
